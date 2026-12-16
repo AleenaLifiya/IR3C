@@ -1,0 +1,18 @@
+Bootstrap: docker
+From: pytorch/pytorch:2.1.0-cuda12.1-cudnn8-runtime
+
+%post
+    pip install --no-cache-dir \
+        "numpy>=1.24,<2.0" "pandas>=2.0" "scipy>=1.10" "scikit-image>=0.20" \
+        "nibabel>=5.0" "monai>=1.3" "omegaconf>=2.3" "matplotlib>=3.7"
+
+%environment
+    export PYTHONUNBUFFERED=1
+
+%runscript
+    exec python "$@"
+
+%help
+    IR3C ablations. Build:  apptainer build ir3c.sif apptainer.def
+    Then set in cluster_env.sh:
+        IR3C_PY="apptainer exec --nv /path/to/ir3c.sif python"

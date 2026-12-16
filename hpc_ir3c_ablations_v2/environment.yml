@@ -1,0 +1,19 @@
+# Conda flavour. Prefer the venv route in README_HPC.md section 2 if your cluster ships
+# its own PyTorch -- replacing a cluster torch build usually breaks CUDA.
+name: ir3c-ablations
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - numpy>=1.24,<2.0
+  - pandas>=2.0
+  - scipy>=1.10
+  - scikit-image>=0.20
+  - nibabel>=5.0
+  - matplotlib>=3.7
+  - pip
+  - pip:
+      - monai>=1.3
+      - omegaconf>=2.3
+      # EDIT: install the torch build that matches YOUR cluster's CUDA, e.g.
+      #   --index-url https://download.pytorch.org/whl/cu121
+      #   torch>=2.0

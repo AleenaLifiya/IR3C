@@ -1,0 +1,319 @@
+# ============================================================================
+# IR3C_experiments_V2 --- Stage 2
+# Fine-tune the deep-learning baselines (I3Net, ArSSR slow-decay, DCSRN, SAINT) on
+# OAIZIB and IXI-tiny, under the SAME protocol the corresponding IR3C transfer used.
+#
+# What is held identical to the IR3C reference run on each dataset (the fairness axes):
+#   training / validation / test subjects, split files, preprocessing, orientation,
+#   resampling, intensity normalisation, foreground evaluation mask, through-plane
+#   sparse-slice degradation, sparsity factors 1x1x2 / 1x1x4 / 1x1x8 (+ 1x1x16 reported
+#   separately as OOD), observed-slice placement, the checkpoint-selection RULE, the
+#   maximum training budget in steps, test-time reconstruction and aggregation, output
+#   clipping / denormalisation, and metric definitions.
+#
+# ONE declared exception, on OAIZIB only: the VALIDATION FREQUENCY and PATIENCE follow the
+# baselines' own BraTS protocol (10 validations, patience 4) instead of IR3C's OAIZIB
+# per-epoch cadence (80 validations, patience 6). IR3C's cadence is computationally
+# infeasible for ArSSR on 384x384x160 -- it costs 345 h of validation alone. The reason is
+# measured and recorded in the OAIZIB block below, and the deviation is reported in the
+# deviations table. IXI-tiny keeps IR3C's own per-epoch cadence unchanged.
+#
+# What stays NATIVE to each baseline (as the brief requires):
+#   architecture, loss, optimiser, learning rate, learning-rate schedule SHAPE, batch
+#   size, patch/slab/coordinate sampling strategy, and inference routine.
+#
+# Every hyper-parameter below is the value the BraTS comparison used for that method,
+# which is in turn the upstream default. Nothing is re-tuned for the target datasets --
+# re-tuning a baseline here and not on BraTS would break the comparison.
+# ============================================================================
+experiment_id: IR3C_experiments_V2_stage2
+parent_series: IR3C_experiments_V2
+display_name: "Stage 2 --- cross-dataset fine-tuning of the deep-learning baselines"
+seed: 42
+downstream_task: none
+
+# ---- read-only reference experiments ---------------------------------------
+brats_comparison_run: runs/brats_ir3c_20260902
+brats_more_run: IR3C_more_comparisons
+brats_config: configs/ir3c_comparisons.yaml
+brats_more_config: IR3C_more_comparisons/configs/ir3c_more_comparisons.yaml
+
+datasets:
+  OAIZIB:
+    reference_ir3c_run: runs/IR3C_OAIZIB_09Sept_fulltrain
+    config: configs/IR3C_OAIZIB_09Sept_fulltrain_experiment_config.yaml
+    depth: 160
+    in_plane: [384, 384]
+    spacing_mm: [0.7, 0.3646, 0.3646]
+    preprocessing: A_native
+    n_train: 374
+    n_val: 30
+    n_test: 103
+    # IR3C's own budget on this dataset: 80 max epochs x 187 steps = 14960 steps.
+    # The STEP BUDGET is matched exactly. The VALIDATION CADENCE is not IR3C's per-epoch
+    # one -- it is the cadence these four baselines were themselves validated at in this
+    # project's BraTS comparison (configs/ir3c_comparisons.yaml and
+    # IR3C_more_comparisons/configs/ir3c_more_comparisons.yaml:
+    # total_steps 12510, val_every 1251, patience 4 == 10 validations across the budget).
+    #
+    # WHY (measured, not assumed). IR3C reconstructs an OAIZIB volume in ~1 s, so it can
+    # afford to validate 30 volumes x 21 mask cells after every epoch. ArSSR needs ~26 s
+    # per volume on this geometry -- its coordinate decoder queries 384x384 coordinates per
+    # slice x 160 slices ~= 23.6 M queries -- so the same cadence costs it 345 h of pure
+    # validation and puts Stage 2 at ~21 days. Raising the inference tiling recovers only
+    # 1.45x (27.1 s -> 18.6 s) at 33.9 GB peak, so the cost is inherent to the method, not
+    # to an adapter setting.
+    #
+    # DEVIATION, DECLARED: the baselines get a coarser checkpoint selection than IR3C got
+    # on OAIZIB (10 candidates vs 80). It is the selection they received on BraTS, applied
+    # identically to all four, and it is reported in the deviations table. IXI-tiny was
+    # affordable at IR3C's own per-epoch cadence and KEEPS it -- see the IXI block.
+    max_epochs: 80
+    ir3c_steps_per_epoch: 187
+    total_steps: 14960          # UNCHANGED: identical step budget to IR3C's OAIZIB run
+    val_every: 1496             # 10 validations across the budget (BraTS precedent)
+    patience: 4                 # BraTS precedent for these four baselines
+    validation_cadence_source: IR3C_more_comparisons/configs/ir3c_more_comparisons.yaml
+    validation_cadence_deviation: >
+      Validation frequency follows the baselines' own BraTS protocol (10 validations,
+      patience 4) rather than IR3C's OAIZIB per-epoch cadence (80 validations, patience 6),
+      because the latter is computationally infeasible for ArSSR on this geometry. The
+      training budget, splits, preprocessing, degradation, masks, selection RULE and metrics
+      are unchanged.
+    wallclock_limit_h: 30
+    # validation matrix: the frozen (R, family) cells each method is applicable on,
+    # over the 30 held-out VALIDATION volumes of imagesTr. Test is never read here.
+    val_subjects: 30
+  IXI:
+    reference_ir3c_run: runs/IR3C_IXItiny_08Sept
+    config: configs/IR3C_IXItiny_08Sept_experiment_config.yaml
+    depth: 83
+    in_plane: [44, 55]
+    spacing_mm: [2.18, 4.13, 3.95]
+    preprocessing: native
+    n_train: 436
+    n_val: 30
+    n_test: 100
+    # IXI volumes are 0.2 M voxels, so IR3C's own per-epoch cadence IS affordable here and
+    # is used unchanged: 40 validations, patience 6. This is the stricter setting; only
+    # OAIZIB deviates, and only for the measured reason recorded in its block above.
+    max_epochs: 40
+    ir3c_steps_per_epoch: 109
+    total_steps: 4360
+    val_every: 109              # IR3C's own per-epoch cadence, affordable at this size
+    patience: 6                 # IR3C's own patience
+    wallclock_limit_h: 12
+    val_subjects: 30
+
+# ---- transfer-learning protocol (the same one IR3C used) -------------------
+# The IR3C OAIZIB and IXI experiments BOTH initialise from the BraTS IR3C checkpoint and
+# fine-tune every layer. The same protocol is therefore applied to every baseline: each
+# starts from ITS OWN BraTS checkpoint (the one the main comparative evaluation reports)
+# and fine-tunes all layers.
+initialization:
+  mode: brats_pretrained_then_finetune
+  trainable: all
+  rationale: >
+    IR3C's OAIZIB and IXI results are fine-tunes of a BraTS-pretrained checkpoint, not
+    from-scratch training, so a baseline trained from scratch on the target dataset would
+    not be the matched comparison. Every baseline therefore starts from the BraTS
+    checkpoint the main comparison reports for it and fine-tunes all layers, which is also
+    what IR3C did (nothing frozen).
+
+# ---- per-method settings: the BraTS/upstream values, unchanged -------------
+methods:
+  I3Net:
+    scales: [2, 4, 8]
+    per_scale: true
+    lr_slice_patch: 4
+    in_plane_required: 256
+    optim: Adam
+    lr: 3.0e-4
+    weight_decay: 1.0e-4
+    betas: [0.9, 0.999]
+    eps: 1.0e-8
+    schedule: cosine_with_warmup
+    warmup_frac: 0.05
+    batch_size: 6
+    loss: L1
+    amp: true
+    applicable_families: [U0]
+    applicable_strides: [2, 4, 8]
+    brats_checkpoints:
+      2: runs/brats_ir3c_20260902/checkpoints/i3net_x2/i3net_x2_step005004.pt
+      4: runs/brats_ir3c_20260902/checkpoints/i3net_x4/i3net_x4_step006255.pt
+      8: runs/brats_ir3c_20260902/checkpoints/i3net_x8/i3net_x8_step003753.pt
+    v2_deviations:
+      - "OAIZIB is 384x384 in-plane, LARGER than the architecture's mandatory 256x256.
+         Training draws a random 256x256 in-plane crop (upstream's own patch granularity);
+         inference covers the volume with 256x256 tiles at stride 128 and averages by
+         overlap count, the same accumulate-and-divide the method already uses along z.
+         IXI 44x55 is symmetrically zero-padded to 256x256, exactly as BraTS 240x240 is."
+
+  ArSSR:
+    variant: slow_decay
+    per_scale: false
+    encoder_name: RDN
+    feature_dim: 128
+    decoder_depth: 8
+    decoder_width: 256
+    optim: Adam
+    lr: 1.0e-4
+    schedule: step_halving
+    n_halvings: 4              # the SLOW-DECAY configuration (see v2_deviations)
+    batch_size: 15
+    sample_size: 8000
+    n_lr: 4
+    base: 48
+    loss: L1
+    amp: false
+    applicable_families: [U0, U1, U2, U3, U4, U5, U6]
+    applicable_strides: [2, 4, 8, 16]
+    brats_checkpoint: runs/brats_ir3c_20260902/checkpoints/arssr_slowlr/arssr_slowlr_step012510.pt
+    v2_deviations:
+      - "The SLOW-DECAY schedule is preserved exactly as requested: 4 geometric halvings
+         across the budget instead of the 12 of the fast-decay arm. `arssr_slowlr` is the
+         checkpoint the BraTS comparison reports and is the initialisation here."
+      - "Inference z-tiling is reduced on OAIZIB (z_chunk 4, margin 4) purely because a
+         384x384 encoder tile is 2.56x a BraTS tile in memory. Tiling with a margin is the
+         adapter's own documented mechanism and does not change the method."
+
+  DCSRN:
+    scales: [2, 4, 8]
+    per_scale: true
+    layers: 4
+    growth_rate: 24
+    filter_size: 3
+    channels: 1
+    bn_eps: 1.0e-3
+    patch: 64                  # 32 on IXI: the largest cube that fits 44x55x83
+    batch_size: 2
+    optim: Adam
+    lr: 1.0e-5
+    betas: [0.9, 0.999]
+    eps: 1.0e-8
+    schedule: constant
+    loss: L2
+    amp: false
+    applicable_families: [U0]
+    applicable_strides: [2, 4, 8]
+    brats_checkpoints:
+      2: IR3C_more_comparisons/checkpoints/DCSRN/DCSRN_x2/DCSRN_x2_step008757.pt
+      4: IR3C_more_comparisons/checkpoints/DCSRN/DCSRN_x4/DCSRN_x4_step011259.pt
+      8: IR3C_more_comparisons/checkpoints/DCSRN/DCSRN_x8/DCSRN_x8_step011259.pt
+    inference_mode_selection: validation      # whole_volume vs tiled, chosen on validation
+    mixed_mask_variant: DCSRNmix              # see the DCSRNmix block below -- BOTH are run
+    v2_deviations:
+      - "Training patch 32^3 on IXI (44x55x83 cannot hold a 64^3 cube); 64^3 on OAIZIB,
+         unchanged from BraTS."
+      - "The inference mode (whole-volume forward vs sliding cube) is re-selected on the
+         target dataset's VALIDATION split, exactly as the BraTS run selected it, because
+         DCSRN's batch-norm normalises by the current batch's moments at test time and the
+         granularity is therefore part of the method."
+
+  # ---------------------------------------------------------------------------
+  # DCSRN, MIXED-MASK. NOT a duplicate of the block above: DCSRN is fully convolutional
+  # and -- unlike I3Net and SAINT, whose architectures assume an exactly uniform stride --
+  # does NOT require uniform sampling. The BraTS comparison trains and reports BOTH: the
+  # U0-only `DCSRN` and this `DCSRN_mixed`, which sees the protocol's own training mask
+  # distribution (50 % uniform U0, the rest spread over U1-U6 with a fresh seed each draw)
+  # and is therefore evaluable on all seven families, like ArSSR and IR3C.
+  # Only the FAMILY is mixed, never the stride: one fixed-scale model per R.
+  # Omitting it restricts DCSRN to the common-support table and drops it from the
+  # family-agnostic comparison it is entitled to be in.
+  # ---------------------------------------------------------------------------
+  DCSRNmix:
+    display: "DCSRN (mixed-mask)"
+    scales: [2, 4, 8]
+    per_scale: true
+    mixed_mask: true
+    # The inference mode is NOT re-probed: it reuses the per-R mode chosen for the
+    # uniform-trained DCSRN specialists on this dataset, so the two DCSRN rows differ in
+    # TRAINING only -- the comparison this variant exists to make (BraTS did the same).
+    reuse_inference_mode: true
+    uniform_prob: 0.5                  # the protocol's own value, as ArSSR and IR3C use
+    layers: 4
+    growth_rate: 24
+    filter_size: 3
+    channels: 1
+    bn_eps: 1.0e-3
+    patch: 64                          # 32 on IXI: the largest cube that fits 44x55x83
+    batch_size: 2
+    optim: Adam
+    lr: 1.0e-5
+    betas: [0.9, 0.999]
+    eps: 1.0e-8
+    schedule: constant
+    loss: L2
+    amp: false
+    applicable_families: [U0, U1, U2, U3, U4, U5, U6]
+    applicable_strides: [2, 4, 8]
+    brats_checkpoints:
+      2: IR3C_more_comparisons/checkpoints/DCSRN/DCSRNmix_x2/DCSRNmix_x2_step008757.pt
+      4: IR3C_more_comparisons/checkpoints/DCSRN/DCSRNmix_x4/DCSRNmix_x4_step010008.pt
+      8: IR3C_more_comparisons/checkpoints/DCSRN/DCSRNmix_x8/DCSRNmix_x8_step008757.pt
+    inference_mode_selection: validation
+    v2_deviations:
+      - "Training patch 32^3 on IXI (44x55x83 cannot hold a 64^3 cube); 64^3 on OAIZIB."
+      - "Mask family is redrawn per sample by
+         comparisons_more.dcsrn_adapter.MixedMaskPatchSampler; the stride stays pinned to
+         each specialist's R, exactly as on BraTS."
+      - "Selected on all seven families at the specialist's own stride (21 validation cells
+         per validation on a 3-stride dataset becomes 7 here), matching
+         run_ir3c_more.py::stage_train_dcsrn_mixed on BraTS rather than the U0-only rule
+         used for I3Net, SAINT and the uniform DCSRN."
+
+  SAINT:
+    per_scale: false
+    two_stage: true
+    RDNconfig: C
+    G0: 64
+    RDNkSize: 3
+    n_colors: 3
+    patch_size: 10
+    batch_size: 120
+    optim: Adam
+    lr: 1.0e-4
+    betas: [0.9, 0.999]
+    eps: 1.0e-8
+    weight_decay: 0.0
+    schedule: step_halving
+    n_halvings: 1
+    loss: L1
+    amp: false
+    applicable_families: [U0]
+    applicable_strides: [2, 4, 8]
+    inference:
+      chunk: 16
+    stage2:
+      enabled: true
+      n_cache_subjects: 40
+      batch_size: 8
+      lr: 1.0e-4
+      slab: 16
+    brats_checkpoints:
+      msr: IR3C_more_comparisons/checkpoints/SAINT/SAINT_msr/SAINT_msr_step011259.pt
+      rfn: IR3C_more_comparisons/checkpoints/SAINT/SAINT_rfn/SAINT_rfn_step011259.pt
+    v2_deviations:
+      - "The meta-kernel distance input `get_dist` is built from the TARGET dataset's own
+         voxel spacing instead of BraTS's 1 mm isotropic, because that input is physical
+         and feeding it 1 mm on a 0.7 mm or 2.18 mm grid would misinform the method."
+
+# ---- evaluation (identical to the IR3C runs on each dataset) ---------------
+evaluation:
+  region_primary: missing
+  region_secondary: whole
+  intensity_range: [0.0, 1.0]
+  peak: 1.0
+  test_strides: [2, 4, 8, 16]         # 16 reported separately, labelled OUT OF DISTRIBUTION
+  in_distribution_strides: [2, 4, 8]
+  families: [U0, U1, U2, U3, U4, U5, U6]
+  metrics: [psnr_masked, psnr_unmasked, ssim, ssim_B_brain_bbox, nmse, mae, bg_haze]
+  aggregation_unit: subject
+  lpips: not_in_protocol
+  qualitative:
+    rule: "median-performing test case by IR3C PSNR at 1x1x4/U0, plus the worst-performing
+           case (the challenging case), plus the first test subject by ID. The rule is
+           fixed here BEFORE any test metric is read."
+    cells: [[2, U0], [4, U0], [8, U0]]
+    save_nifti: true

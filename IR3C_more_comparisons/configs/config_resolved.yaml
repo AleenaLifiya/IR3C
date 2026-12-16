@@ -1,0 +1,201 @@
+experiment_id: IR3C_more_comparisons
+parent_experiment: IR3C
+display_name: IR3C_more_comparisons --- SAINT and DCSRN added to the BraTS through-plane
+  comparison
+date_planned: '2026-09-15'
+ir3c_run: runs/brats_ir3c_20260902
+ir3c_config: configs/ir3c_comparisons.yaml
+dataset: BraTS-GLI-2023
+modality: t2f
+depth: 153
+in_plane: 240
+p_lo: 1.0
+p_hi: 99.5
+n_train_subjects: 1251
+n_val_subjects: 6
+n_test_subjects: 88
+families:
+- U0
+- U1
+- U2
+- U3
+- U4
+- U5
+- U6
+train_strides:
+- 2
+- 4
+- 8
+train_stride_weights:
+- 0.3
+- 0.35
+- 0.35
+test_strides:
+- 2
+- 4
+- 8
+in_distribution_strides:
+- 2
+- 4
+- 8
+applicable_families:
+- U0
+applicable_strides:
+- 2
+- 4
+- 8
+seed: 42
+budget:
+  total_steps: 12510
+  val_every: 1251
+  patience: 4
+  wallclock_limit_h: 12
+lr_probe:
+  enabled: true
+  steps: 1251
+  saint_candidates:
+  - 0.0001
+  - 0.0003
+  - 1.0e-05
+  dcsrn_candidates:
+  - 1.0e-05
+  - 0.0001
+  - 0.001
+  dcsrn_probe_stride: 4
+saint:
+  repo: IR3C_more_comparisons/repositories/SAINT
+  url: https://github.com/cpeng93/SAINT.git
+  commit_expected: a4a1b8f9c7b74a5c5d00b8b08132ff15a1e65802
+  branch: ir3c_more_comparisons
+  arbitrary_scale: true
+  RDNconfig: C
+  G0: 64
+  RDNkSize: 3
+  n_colors: 3
+  patch_size: 10
+  batch_size: 120
+  optim: Adam
+  lr: 0.0001
+  betas:
+  - 0.9
+  - 0.999
+  eps: 1.0e-08
+  weight_decay: 0.0
+  schedule: step_halving
+  n_halvings: 1
+  loss: L1
+  amp: false
+  spacing:
+  - 1.0
+  - 1.0
+  - 1.0
+  inference:
+    chunk: 16
+  stage2:
+    enabled: true
+    n_cache_subjects: 40
+    batch_size: 8
+    lr: 0.0001
+    slab: 16
+  deviations:
+  - Trained from scratch; SAINT_ckpt/model_comb.pt (MSD-CT pre-training) is NOT loaded,
+    because ArSSR was likewise denied its HCP-1200 pre-training so that no method
+    gets an external-data advantage.
+  - '`gen_diff_thickness` (random z-decimation of the source volume) is not applied.
+    The IR3C protocol fixes the HR grid at D=153 / 1 mm and permits no augmentation;
+    the scale variety it provides comes instead from the protocol''s own train_strides.'
+  - One factor per batch with n_slots = factor, instead of a fixed 6 phase slots.
+    The 6 slots exist upstream only so x4 and x6 can share a batch; with {2,4,8} they
+    would make 6 of 8 targets identically zero at R=2.
+  - Training factors are {2,4,8}, not upstream's {4,6}, to match the benchmark.
+  - In-plane extent 240 instead of the hard-coded MSD-CT 512 (code change A2); intensity
+    window [0,1] instead of the hard-coded CT [0,4000] with rounding (A3).
+  - Epoch budget replaced by the shared step budget; the step-halving shape is preserved.
+  - Checkpoint selected on validation (upstream keeps the best test PSNR epoch).
+  - The reconstruction spans K*R slices and is TRIMMED (never resized) to D=153.
+dcsrn:
+  repo: IR3C_more_comparisons/repositories/DCSRN
+  url: https://github.com/YunzeMan/DCSRN.git
+  commit_expected: 72558e272d647aae61e2ab07f3c09221be6a7e2f
+  branch: ir3c_more_comparisons
+  arbitrary_scale: false
+  scales:
+  - 2
+  - 4
+  - 8
+  layers: 4
+  growth_rate: 24
+  filter_size: 3
+  channels: 1
+  bn_eps: 0.001
+  patch: 64
+  batch_size: 2
+  optim: Adam
+  lr: 1.0e-05
+  betas:
+  - 0.9
+  - 0.999
+  eps: 1.0e-08
+  schedule: constant
+  loss: L2
+  amp: false
+  degradation: slice_selection_then_linear_z
+  deviations:
+  - Degradation is through-plane-only (1x1xR slice selection at the frozen IR3C mask
+    positions, then z-only linear interpolation back onto the HR grid) instead of
+    the paper's isotropic k-space truncation. Isotropic degradation is a different
+    reconstruction problem and would invalidate the comparison (prompt §5).
+  - 'Executed through a weight-transplant-verified PyTorch transcription of the official
+    TensorFlow graph, because no CUDA-capable TensorFlow wheel exists for this machine
+    (aarch64 / Python 3.10: tf.test.is_built_with_cuda() is False; TF 1.x is not installable;
+    Docker is unavailable). CPU TensorFlow measures 11.8 s per training step = 41
+    h per model per scale. The official graph still runs here and is used as the reference:
+    see provenance/DCSRN/port_forward_equivalence.json and port_training_equivalence.json.'
+  - Epoch budget (10 x 3500 iterations) replaced by the shared 12510-step budget.
+  - Checkpoint selected on validation (upstream keeps the last epoch).
+  - One model per scale; NO arbitrary-scale capability is claimed.
+evaluation:
+  region_primary: missing
+  region_secondary: whole
+  intensity_range:
+  - 0.0
+  - 1.0
+  peak: 1.0
+  ssim_variants:
+  - A_fullslice_current
+  - B_brain_bbox
+  metric_order:
+  - psnr_masked
+  - psnr_unmasked
+  - ssim
+  - ssim_B_brain_bbox
+  - nmse
+  - mae
+  - bg_haze
+  aggregation_unit: subject
+  anchoring: none
+  paired_test: wilcoxon
+  lpips: false
+existing_methods:
+- nearest
+- linear
+- cubic
+- bicubic
+- ArSSR
+- ArSSR_slowlr
+- I3Net
+- IR3_matched
+- IR3_full
+qualitative:
+  subjects:
+  - BraTS-GLI-00001-001
+  - BraTS-GLI-00027-000
+  cells:
+  - - 4
+    - U0
+  - - 8
+    - U0
+  slices_per_page: 20
+  vmin: 0.0
+  vmax: 1.0
+  err_max: 0.35

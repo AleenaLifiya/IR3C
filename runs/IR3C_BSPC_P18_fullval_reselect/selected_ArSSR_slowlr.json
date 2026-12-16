@@ -1,0 +1,13 @@
+{
+ "method": "ArSSR_slowlr",
+ "selected_step": 12510,
+ "selected_path": "checkpoints/arssr_slowlr/arssr_slowlr_step012510.pt",
+ "selected_macro_psnr": 21.864886469810852,
+ "selected_macro_ssim": 0.9355030535279806,
+ "guardrail_fallback": false,
+ "n_candidates": 10,
+ "n_eligible": 10,
+ "n_val_volumes": 122,
+ "old_selected_step": 12510,
+ "changed": false
+}

@@ -1,0 +1,174 @@
+experiment_id: IR3C_brats_ablation_v2_A_anchor
+experiment_series: IR3C_experiments_V2
+ablation: A_anchor
+parent_experiment: IR3C
+parent_ablation: IR3C_brats_ablation1
+base_experiment: IR3
+base_config: configs/IR3C_brats_ablation1_experiment_config.yaml
+method_name: fullextent_background_constrained_image_residual_unet
+display_name: Ablation A --- does IR3C's residual anchor earn its place?
+model_family: direct_image_space_reconstruction
+experiment_type: controlled_ablation
+ablation_variable: residual_anchoring_mechanism
+downstream_task: false
+arms:
+- A0_ir3c
+- A1_unbounded
+- A2_nonzero_init
+- A3_direct
+control_arm: A0_ir3c
+train_arms:
+- A1_unbounded
+- A2_nonzero_init
+- A3_direct
+arm: A3_direct
+run_name: IR3C_brats_ablation_v2_A_anchor_A3_direct
+output_dir: /tmp/claude-1002/abla_scratch
+arm_anchor: false
+arm_bound: null
+arm_head_init: default
+arm_head_init_seed: 42
+hardcopy_at_inference: true
+ablation1_run: runs/IR3C_brats_ablation1
+shared_init: runs/IR3C_brats_ablation1/provenance/initial_model.pt
+control_checkpoint: runs/IR3C_brats_ablation1/checkpoints/linear/epoch025.pt
+ir1_run: runs/brats_ir1_image_residual_smoke_20260728_121036
+ir3_run: runs/brats_ir3_standalone_20260830_182349
+ir3c_run: runs/brats_ir3c_20260902
+l3_run: runs/brats_frozen_vae_full_20260716_122401
+initial_interpolation: linear
+w_background: 0.3
+full_depth_patches: true
+log_scaled_positional: true
+gap_gating: false
+full_extent_training: true
+epochs: 25
+samples_per_volume: 4
+batch_size: 4
+warmup_frac: 0.02
+val_every_epochs: 1
+prof_cache_entries: 48
+lr: 0.0002
+weight_decay: 0.0001
+grad_clip: 1.0
+amp: true
+seed: 42
+model_initialization_seed: 42
+training_seed: 42
+data_loader_seed: 42
+staged_training:
+  stage1_epochs: 10
+  decision: curves_only_no_test
+  continuation: joint_all_arms_or_none
+  stage2_max_epochs: 25
+  enforce_patience_stage1: false
+  enforce_patience_stage2: true
+early_stopping:
+  monitor: val_macro_brain_masked_psnr
+  mode: max
+  min_delta_db: 0.01
+  patience: 3
+  hard_cap_epochs: 25
+n_train_subjects: 1251
+n_val_subjects: 6
+n_test_subjects: 88
+depth: 153
+p_lo: 1.0
+p_hi: 99.5
+patch_hw:
+- 240
+- 240
+augmentation: none
+strides:
+- 2
+- 4
+- 8
+stride_weights:
+- 0.3
+- 0.35
+- 0.35
+lambda_structure: 0.1
+grad_weight: 0.05
+residual_weight: 0.001
+selection:
+  guardrail: macro_ssim_arm >= macro_ssim_CONTROL - 0.01
+  guardrail_slack: 0.01
+  guardrail_reference: A0_ir3c
+  objective: max_macro_brain_masked_psnr
+  step0_is_candidate: true
+inference: ir2_full_volume
+arch:
+  spatial_dims: 3
+  in_channels: 6
+  out_channels: 1
+  channels:
+  - 32
+  - 64
+  - 128
+  - 256
+  strides:
+  - 2
+  - 2
+  - 2
+  num_res_units: 2
+  norm: instance
+  act: PRELU
+  dropout: 0.0
+val_matrix_families:
+- U0
+- U1
+- U2
+- U3
+- U4
+- U5
+- U6
+test_strides:
+- 2
+- 4
+- 8
+- 16
+in_distribution_strides:
+- 2
+- 4
+- 8
+test_families:
+- U0
+- U1
+- U2
+- U3
+- U4
+- U5
+- U6
+eval_regions:
+- missing
+- whole
+metrics:
+- psnr_masked
+- psnr_unmasked
+- ssim
+- ssim_B_brain_bbox
+- nmse
+- mae
+- bg_haze
+lpips: not_in_protocol
+statistics:
+  paired_against: A0_ir3c
+  report:
+  - mean
+  - sd
+  - 'n'
+  - win_rate
+  - cohens_dz
+  - p_wilcoxon_raw
+  - p_holm
+  noise_floor_dz: 0.065
+  noise_floor_p_holm: 0.00088
+  interpretation: effect_size_not_significance
+  dz_bands:
+    indistinguishable: < 0.2
+    weak: 0.2 - 0.65
+    real: '>= 0.66'
+  r16_reported_separately: true
+arm_note: 'Generated from configs/IR3C_brats_ablation_v2_A_anchor_experiment_config.yaml
+  by run_ablation_a.py setup. Edit the shared config, never this file. Declared keys
+  for this arm: [''arm_anchor'', ''arm_bound'', ''arm_head_init'']'

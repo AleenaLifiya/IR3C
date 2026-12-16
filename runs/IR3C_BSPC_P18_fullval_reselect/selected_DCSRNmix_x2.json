@@ -1,0 +1,13 @@
+{
+ "method": "DCSRNmix_x2",
+ "selected_step": 8757,
+ "selected_path": "checkpoints/DCSRN/DCSRNmix_x2/DCSRNmix_x2_step008757.pt",
+ "selected_macro_psnr": 19.550717312668326,
+ "selected_macro_ssim": 0.9155112157215327,
+ "guardrail_fallback": true,
+ "n_candidates": 10,
+ "n_eligible": 0,
+ "n_val_volumes": 122,
+ "old_selected_step": 8757,
+ "changed": false
+}

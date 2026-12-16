@@ -1,0 +1,134 @@
+# IR3C_brats_ablation1 --- effect of the interpolation used to build IR3C's initial
+# reconstruction x0.
+#
+# THE SHARED CONFIGURATION. The five variant configs are generated from this file by the
+# driver's `setup` stage and differ from it in EXACTLY three keys:
+#
+#     initial_interpolation    run_name    output_dir
+#
+# `setup` writes provenance/config_diff_audit.json and REFUSES to train if any other key
+# differs between variants (prompt SS36).
+#
+# Every scientific field below is copied verbatim from the base IR3 configuration
+# `configs/ir3_standalone.yaml` (which backs runs/brats_ir3_standalone_20260830_182349, the
+# model IR3C reports as `IR3_full`). The only additions are the experiment identifiers, the
+# explicitly declared early-stopping rule (the base run had none -- see
+# IR3C_BRATS_ABLATION1_AUDIT.md SS K-3) and the staged execution plan.
+
+experiment_id: IR3C_brats_ablation1
+parent_experiment: IR3C
+base_experiment: IR3
+base_config: configs/ir3_standalone.yaml
+method_name: fullextent_background_constrained_image_residual_unet
+display_name: "IR3C_brats_ablation1 --- Effect of the Initial Interpolation on IR3C"
+model_family: direct_image_space_reconstruction
+experiment_type: controlled_ablation
+ablation_variable: initial_interpolation
+downstream_task: false            # SS38: no segmentation / MONAI / Dice / classification
+
+# ---- the five variants (trained INDEPENDENTLY, FROM SCRATCH, SS2) ----
+variants: [linear, nearest, cubic, bilinear, bicubic]
+initial_interpolation: linear     # overridden per variant; the ONLY scientific difference
+run_name: IR3C_brats_ablation1
+output_dir: runs/IR3C_brats_ablation1
+
+# ---- read-only provenance (never written to) ----
+ir1_run: runs/brats_ir1_image_residual_smoke_20260728_121036   # residual_scale + mask seeds
+ir3_run: runs/brats_ir3_standalone_20260830_182349             # historical linear reference
+ir3c_run: runs/brats_ir3c_20260902                             # historical baselines/masks
+l3_run: runs/brats_frozen_vae_full_20260716_122401             # split files
+
+# ---- retained IR3 settings (IDENTICAL for all five variants) ----
+w_background: 0.30
+full_depth_patches: true
+log_scaled_positional: true
+gap_gating: false
+full_extent_training: true
+
+# ---- budget ----
+epochs: 25                        # MAXIMUM epoch budget; also fixes the cosine LR horizon
+samples_per_volume: 4
+batch_size: 4
+warmup_frac: 0.02
+val_every_epochs: 1
+prof_cache_entries: 48
+
+lr: 2.0e-4
+weight_decay: 1.0e-4
+grad_clip: 1.0
+amp: true
+seed: 42
+model_initialization_seed: 42
+training_seed: 42
+data_loader_seed: 42              # no torch DataLoader in this path: one RandomState(42)
+                                  # drives mask sampling, epoch order and batch assembly
+
+# ---- staged execution (agreed protocol) ----
+# Stage 1 trains all five to `stage1_epochs` with the test set untouched, then the
+# training/validation curves are inspected. If ANY variant has not plateaued, ALL five
+# continue to `epochs` under the patience rule below -- the continuation decision is joint,
+# so no variant ever receives a different budget.
+staged_training:
+  stage1_epochs: 10
+  decision: curves_only_no_test
+  continuation: joint_all_five_or_none
+  stage2_max_epochs: 25
+  enforce_patience_stage1: false
+  enforce_patience_stage2: true
+
+# ---- early stopping (declared BEFORE any curve was seen; identical for all five) ----
+early_stopping:
+  monitor: val_macro_brain_masked_psnr
+  mode: max
+  min_delta_db: 0.01
+  patience: 3                     # consecutive validation epochs without improvement
+  hard_cap_epochs: 25
+
+# ---- data (IDENTICAL to base IR3; reused read-only, never regenerated) ----
+n_train_subjects: 1251
+n_val_subjects: 6
+n_test_subjects: 88
+depth: 153
+p_lo: 1.0
+p_hi: 99.5
+patch_hw: [240, 240]              # full extent => the random crop offset is always 0
+augmentation: none
+
+# ---- mask sampling (training) ----
+strides: [2, 4, 8]
+stride_weights: [0.30, 0.35, 0.35]
+
+lambda_structure: 0.10
+grad_weight: 0.05
+residual_weight: 0.001
+
+selection:
+  guardrail: "macro_ssim_variant >= macro_ssim_LINEAR - 0.01"
+  guardrail_slack: 0.01
+  guardrail_reference: linear     # the SAME reference for all five variants
+  objective: max_macro_brain_masked_psnr
+  step0_is_candidate: true
+
+inference: ir2_full_volume
+
+arch:
+  spatial_dims: 3
+  in_channels: 6
+  out_channels: 1
+  channels: [32, 64, 128, 256]
+  strides: [2, 2, 2]
+  num_res_units: 2
+  norm: instance
+  act: PRELU
+  dropout: 0.0
+
+# ---- evaluation (IDENTICAL to base IR3C; SS11 -- no R added or removed) ----
+val_matrix_families: [U0, U1, U2, U3, U4, U5, U6]
+test_strides: [2, 4, 8, 16]       # 16 is OUT OF DISTRIBUTION, reported separately
+in_distribution_strides: [2, 4, 8]
+test_families: [U0, U1, U2, U3, U4, U5, U6]
+eval_regions: [missing, whole]    # `missing` is primary (SS22)
+metrics: [psnr_masked, psnr_unmasked, ssim, ssim_B_brain_bbox, nmse, mae, bg_haze]
+lpips: not_in_protocol            # SS21 wins over the SS25/SS26 template -- see audit SS K-2
+raw_interpolation_stage: interpolation_only
+final_stage: IR3C_final

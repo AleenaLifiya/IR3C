@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.nii
+*.nii.gz
+brats/
+OAIZIB_dataset/
+IXI_tiny/
+ArSSR/
+I3Net/
+IR3C_more_comparisons/repositories/

@@ -1,0 +1,92 @@
+# IR2 --- the fixes derived from the IR1B1_E100 failure analysis.
+#
+# NOT comparable to IR1 / IR1B1 / IR1B1_E100: the objective changed (a background fidelity
+# term was added), so this is a new experiment. Those runs stay frozen as the baseline.
+#
+# The four changes, each traceable to a measured failure:
+#   1. w_background        -> the out-of-brain haze (loss never constrained background)
+#   2. FULL-DEPTH patches  -> unconditional generation (34.6% of U4/R16 crops had no
+#                             acquired slice) AND R=16 (gap 142 > patch depth 64)
+#   3. log-scaled channels -> gap channel read 8.875 at R=16/U4, far out of range
+#   4. wider U-Net + stride reweighting -> absolute quality at the sparse end
+
+experiment_id: IR2
+parent_experiment: IR1B1_E100
+method_name: background_constrained_fulldepth_image_residual_unet
+display_name: "IR2 --- Background-Constrained Full-Depth Image Residual 3D U-Net"
+model_family: direct_image_space_reconstruction
+experiment_type: standalone_vs_classical_baselines
+training_scope: standalone_epoch_budget
+training_performed: true
+full_run: false
+
+ir1_run: runs/brats_ir1_image_residual_smoke_20260728_121036
+e100_run: runs/brats_ir1b1_e100_standalone_20260824_002917
+l3_run: runs/brats_frozen_vae_full_20260716_122401
+
+# ================= THE ONE-LINE SUMMARY OF WHAT CHANGED =================
+w_background: 0.30              # NEW loss term: charbonnier on missing AND NOT brain
+full_depth_patches: true        # patches span the whole through-plane extent
+log_scaled_positional: true     # log1p gap / nearest channels
+# hard gap-gating of the residual was considered and deliberately NOT enabled, to keep
+# the large R=16 PSNR gains available; the background term is expected to remove the haze
+# without capping what the model may attempt.
+gap_gating: false
+
+# ---- budget ----
+epochs: 30
+samples_per_volume: 8
+batch_size: 4
+warmup_frac: 0.02
+val_every_epochs: 2
+prof_cache_entries: 96
+
+lr: 2.0e-4
+weight_decay: 1.0e-4
+grad_clip: 1.0
+amp: true
+seed: 42
+
+# ---- data ----
+n_train_subjects: 400
+n_val_subjects: 3
+n_test_subjects: 88
+depth: 153
+p_lo: 1.0
+p_hi: 99.5
+patch_hw: [128, 128]            # depth is FULL (153); only H,W are cropped
+
+# ---- mask sampling: weighted toward extreme sparsity ----
+strides: [2, 4, 8, 16]
+stride_weights: [0.20, 0.20, 0.25, 0.35]
+
+# ---- loss (IR1B1 terms retained) ----
+lambda_structure: 0.10
+grad_weight: 0.05
+residual_weight: 0.001
+
+selection:
+  guardrail: "macro_ssim_IR2 >= macro_ssim_linear - 0.01"
+  guardrail_slack: 0.01
+  objective: max_macro_brain_masked_psnr
+  step0_is_candidate: true
+
+inference: ir2_full_volume
+
+# ---- architecture: 1.19M -> 4.75M parameters ----
+arch:
+  spatial_dims: 3
+  in_channels: 6
+  out_channels: 1
+  channels: [32, 64, 128, 256]
+  strides: [2, 2, 2]
+  num_res_units: 2
+  norm: instance
+  act: PRELU
+  dropout: 0.0
+
+# ---- evaluation ----
+val_matrix_families: [U0, U1, U2, U3, U4, U5, U6]
+test_strides: [2, 4, 8, 16]
+test_families: [U0, U1, U2, U3, U4, U5, U6]
+baselines: [nearest, linear, cubic]

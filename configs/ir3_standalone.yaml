@@ -1,0 +1,105 @@
+# IR3 --- IR2 plus the extent-mismatch fix, at full data scale, scoped to the
+# literature-standard acceleration range.
+#
+# THREE CHANGES vs IR2 (runs/brats_ir2_standalone_20260824_144141):
+#
+#  1. FULL-EXTENT TRAINING (240x240 in-plane, was 128x128).
+#     `norm="instance"` computes its statistics over whatever spatial extent it is given,
+#     so a model trained on 128x128 crops does NOT compute the same function on a 240x240
+#     volume at inference. Measured on the IR2 checkpoint over identical voxels:
+#     correlation 0.92-0.93 between the two extents and mean|delta| ~40% larger at full
+#     extent. That is a correctness bug, not a tuning choice, and it produced the visible
+#     blocky ~128px boundary in the IR2 panels. Training at the inference extent removes it.
+#
+#  2. R <= 8 ONLY IN TRAINING (was [2,4,8,16]).
+#     Published through-plane super-resolution work almost universally stops at 8x. R=16
+#     was also where the U4 family degenerates to a 142-slice void with 11 retained slices
+#     at the empty ends of the volume -- not a reconstruction task. R=16 is still SCORED at
+#     test time, reported explicitly as OUT OF DISTRIBUTION; it is simply no longer trained
+#     for or optimised against.
+#
+#  3. ALL 1251 TRAINING SUBJECTS (was 400).
+#
+# `samples_per_volume` drops 8 -> 4 to keep the run affordable at the larger extent; with
+# 1251 subjects that is still 3.1x the patch count per epoch that IR2 had.
+
+experiment_id: IR3
+parent_experiment: IR2
+method_name: fullextent_background_constrained_image_residual_unet
+display_name: "IR3 --- Full-Extent Background-Constrained Image Residual 3D U-Net"
+model_family: direct_image_space_reconstruction
+experiment_type: standalone_vs_classical_baselines
+training_scope: standalone_epoch_budget
+training_performed: true
+full_run: false
+
+ir1_run: runs/brats_ir1_image_residual_smoke_20260728_121036
+e100_run: runs/brats_ir1b1_e100_standalone_20260824_002917
+ir2_run: runs/brats_ir2_standalone_20260824_144141
+l3_run: runs/brats_frozen_vae_full_20260716_122401
+
+# ---- retained IR2 fixes ----
+w_background: 0.30
+full_depth_patches: true
+log_scaled_positional: true
+gap_gating: false                # R=16 is out of scope; the gate is unnecessary at R<=8
+
+# ---- THE NEW FIX ----
+full_extent_training: true       # patch_hw == the full 240x240 inference extent
+
+# ---- budget ----
+epochs: 25
+samples_per_volume: 4
+batch_size: 4
+warmup_frac: 0.02
+val_every_epochs: 1
+prof_cache_entries: 48           # 1251 preps already hold ~44 GB; keep the cache modest
+
+lr: 2.0e-4
+weight_decay: 1.0e-4
+grad_clip: 1.0
+amp: true
+seed: 42
+
+# ---- data ----
+n_train_subjects: 1251
+n_val_subjects: 6
+n_test_subjects: 88
+depth: 153
+p_lo: 1.0
+p_hi: 99.5
+patch_hw: [240, 240]             # FULL extent: no in-plane cropping at all
+
+# ---- mask sampling: literature range only ----
+strides: [2, 4, 8]
+stride_weights: [0.30, 0.35, 0.35]
+
+lambda_structure: 0.10
+grad_weight: 0.05
+residual_weight: 0.001
+
+selection:
+  guardrail: "macro_ssim_IR3 >= macro_ssim_linear - 0.01"
+  guardrail_slack: 0.01
+  objective: max_macro_brain_masked_psnr
+  step0_is_candidate: true
+
+inference: ir2_full_volume
+
+arch:
+  spatial_dims: 3
+  in_channels: 6
+  out_channels: 1
+  channels: [32, 64, 128, 256]
+  strides: [2, 2, 2]
+  num_res_units: 2
+  norm: instance
+  act: PRELU
+  dropout: 0.0
+
+# ---- evaluation: in-distribution R<=8 plus R=16 reported as OOD ----
+val_matrix_families: [U0, U1, U2, U3, U4, U5, U6]
+test_strides: [2, 4, 8, 16]      # 16 is OUT OF DISTRIBUTION, reported separately
+in_distribution_strides: [2, 4, 8]
+test_families: [U0, U1, U2, U3, U4, U5, U6]
+baselines: [nearest, linear, cubic]

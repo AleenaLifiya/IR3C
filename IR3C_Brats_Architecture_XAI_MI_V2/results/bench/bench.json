@@ -1,0 +1,203 @@
+{
+ "gpu": "NVIDIA GB10",
+ "torch": "2.12.1+cu130",
+ "cudnn_tf32": true,
+ "matmul_tf32": false,
+ "precision": "fp32 tensors; cuDNN TF32 convolutions (production default)",
+ "models": {
+  "original": {
+   "weights": "/path/to/IR3C/runs/IR3C_brats_ablation1/checkpoints/IR3C_brats_ablation1_best_linear.pt",
+   "params": {
+    "total": 4746700,
+    "trainable": 0,
+    "buffers": 1
+   },
+   "before": {
+    "util": "0 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 194 MiB"
+   },
+   "padded_grid_dhw": [
+    160,
+    240,
+    240
+   ],
+   "macs": {
+    "macs_total": 217829376000,
+    "macs_conv": 187969536000,
+    "macs_convT": 29859840000,
+    "elementwise_outputs": {
+     "InstanceNorm3d": 207360000,
+     "Dropout": 207360000,
+     "PReLU": 207360000,
+     "Identity": 55296000
+    },
+    "unsupported": [],
+    "input_shape": [
+     1,
+     6,
+     160,
+     240,
+     240
+    ],
+    "convention": "MAC = one multiply-accumulate; FLOPs ~= 2 x MACs; bias adds, norms, activations, residual adds and concatenations excluded from MACs and listed as elementwise outputs"
+   },
+   "model_only_ms_mean": 103.84816743433475,
+   "model_only_ms_sd": 0.5999787919881892,
+   "model_only_peak_mem_gb": 0.811905536,
+   "end_to_end_ms_mean": 201.6144803725183,
+   "end_to_end_ms_sd": 0.810813604647228,
+   "end_to_end_definition": "prepared [0,1] volume in RAM -> x0 (CPU) -> 6 channels -> H2D -> forward -> D2H -> clip -> hard copy; excludes NIfTI read/write",
+   "after": {
+    "util": "26 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 1773 MiB"
+   }
+  },
+  "simplified": {
+   "weights": "/path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/runs/simplified_seed42/checkpoints/best.pt",
+   "params": {
+    "total": 3632396,
+    "trainable": 0,
+    "buffers": 1
+   },
+   "before": {
+    "util": "26 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 231 MiB"
+   },
+   "padded_grid_dhw": [
+    160,
+    240,
+    240
+   ],
+   "macs": {
+    "macs_total": 197775360000,
+    "macs_conv": 169906176000,
+    "macs_convT": 27869184000,
+    "elementwise_outputs": {
+     "InstanceNorm3d": 205056000,
+     "Dropout": 205056000,
+     "PReLU": 205056000,
+     "Identity": 55296000
+    },
+    "unsupported": [],
+    "input_shape": [
+     1,
+     6,
+     160,
+     240,
+     240
+    ],
+    "convention": "MAC = one multiply-accumulate; FLOPs ~= 2 x MACs; bias adds, norms, activations, residual adds and concatenations excluded from MACs and listed as elementwise outputs"
+   },
+   "model_only_ms_mean": 103.79132777452469,
+   "model_only_ms_sd": 0.6367258210243019,
+   "model_only_peak_mem_gb": 0.811905536,
+   "end_to_end_ms_mean": 200.780344940722,
+   "end_to_end_ms_sd": 1.176458524122373,
+   "end_to_end_definition": "prepared [0,1] volume in RAM -> x0 (CPU) -> 6 channels -> H2D -> forward -> D2H -> clip -> hard copy; excludes NIfTI read/write",
+   "after": {
+    "util": "45 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 1773 MiB"
+   }
+  },
+  "depthwise": {
+   "weights": "/path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/runs/depthwise_seed42/checkpoints/best.pt",
+   "params": {
+    "total": 980625,
+    "trainable": 0,
+    "buffers": 1
+   },
+   "before": {
+    "util": "45 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 233 MiB"
+   },
+   "padded_grid_dhw": [
+    160,
+    240,
+    240
+   ],
+   "macs": {
+    "macs_total": 41068800000,
+    "macs_conv": 11208960000,
+    "macs_convT": 29859840000,
+    "elementwise_outputs": {
+     "InstanceNorm3d": 207360000,
+     "Dropout": 207360000,
+     "PReLU": 207360000,
+     "Identity": 55296000
+    },
+    "unsupported": [],
+    "input_shape": [
+     1,
+     6,
+     160,
+     240,
+     240
+    ],
+    "convention": "MAC = one multiply-accumulate; FLOPs ~= 2 x MACs; bias adds, norms, activations, residual adds and concatenations excluded from MACs and listed as elementwise outputs"
+   },
+   "model_only_ms_mean": 87.31352236121893,
+   "model_only_ms_sd": 0.7817562150943956,
+   "model_only_peak_mem_gb": 0.811008,
+   "end_to_end_ms_mean": 184.80479763820767,
+   "end_to_end_ms_sd": 0.8208488623829924,
+   "end_to_end_definition": "prepared [0,1] volume in RAM -> x0 (CPU) -> 6 channels -> H2D -> forward -> D2H -> clip -> hard copy; excludes NIfTI read/write",
+   "after": {
+    "util": "27 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 1883 MiB"
+   }
+  },
+  "nnunet": {
+   "weights": "/path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/runs/nnunet_seed42/checkpoints/best.pt",
+   "params": {
+    "total": 45436099,
+    "trainable": 0,
+    "buffers": 1
+   },
+   "before": {
+    "util": "27 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 403 MiB"
+   },
+   "padded_grid_dhw": [
+    160,
+    256,
+    256
+   ],
+   "macs": {
+    "macs_total": 2434260664320,
+    "macs_conv": 2394707066880,
+    "macs_convT": 39553597440,
+    "elementwise_outputs": {
+     "InstanceNorm3d": 1786316800,
+     "LeakyReLU": 1786316800
+    },
+    "unsupported": [],
+    "input_shape": [
+     1,
+     6,
+     160,
+     256,
+     256
+    ],
+    "convention": "MAC = one multiply-accumulate; FLOPs ~= 2 x MACs; bias adds, norms, activations, residual adds and concatenations excluded from MACs and listed as elementwise outputs"
+   },
+   "model_only_ms_mean": 646.7938517406583,
+   "model_only_ms_sd": 1.561012141262701,
+   "model_only_peak_mem_gb": 10.175197696,
+   "end_to_end_ms_mean": 761.8536949157715,
+   "end_to_end_ms_sd": 2.9793414966974177,
+   "end_to_end_definition": "prepared [0,1] volume in RAM -> x0 (CPU) -> 6 channels -> H2D -> forward -> D2H -> clip -> hard copy; excludes NIfTI read/write",
+   "after": {
+    "util": "96 %",
+    "compute_apps": "39554, /usr/libexec/gnome-remote-desktop-daemon, 176 MiB\n2820941, /path/to/IR3C/IR3C_Brats_Architecture_XAI_MI_V2/env/venv/bin/python, 14215 MiB"
+   }
+  }
+ },
+ "io_nifti_read_preprocess_ms": [
+  147.96157274395227,
+  0.9289372224360442
+ ],
+ "io_output_write_npy_ms": [
+  7.3289573192596436,
+  2.45120322432274
+ ]
+}

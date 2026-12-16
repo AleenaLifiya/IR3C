@@ -1,0 +1,13 @@
+{
+ "method": "SAINT_rfn",
+ "selected_step": 12510,
+ "selected_path": "checkpoints/SAINT/SAINT_rfn/SAINT_rfn_step012510.pt",
+ "selected_macro_psnr": 28.64698023183557,
+ "selected_macro_ssim": 0.9623219157838518,
+ "guardrail_fallback": false,
+ "n_candidates": 10,
+ "n_eligible": 10,
+ "n_val_volumes": 122,
+ "old_selected_step": 11259,
+ "changed": true
+}

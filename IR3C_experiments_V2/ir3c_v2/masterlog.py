@@ -1,0 +1,196 @@
+"""
+ir3c_v2/masterlog.py
+====================
+The IR3C_experiments_V2 master experiment log.
+
+One append-only JSONL record per stage invocation plus a rendered markdown twin. Every
+field the brief demands is captured: command, start/end time, GPU and system info, package
+versions, config file, dataset/split, initialisation checkpoint, seed, precision, selected
+checkpoint, output locations and the final status.
+
+Usage
+-----
+    from ir3c_v2 import masterlog as ML
+    rec = ML.start("stage1_profiling", command=" ".join(sys.argv), config=..., dataset=...)
+    ...
+    ML.finish(rec, status="success", selected_checkpoint=..., outputs=[...])
+"""
+from __future__ import annotations
+import json
+import os
+import platform
+import socket
+import subprocess
+import sys
+import time
+import uuid
+
+from .v2paths import LOGS, PROJECT, ensure
+
+JSONL = os.path.join(LOGS, "master_log.jsonl")
+MD = os.path.join(LOGS, "MASTER_EXPERIMENT_LOG.md")
+
+
+def system_info():
+    info = dict(hostname=socket.gethostname(), platform=platform.platform(),
+                python=platform.python_version(), executable=sys.executable,
+                conda_env=os.environ.get("CONDA_DEFAULT_ENV", sys.prefix),
+                cpu_count=os.cpu_count())
+    try:
+        import torch
+        info.update(torch=torch.__version__, torch_cuda=torch.version.cuda,
+                    cudnn=str(torch.backends.cudnn.version()),
+                    cuda_available=bool(torch.cuda.is_available()))
+        if torch.cuda.is_available():
+            p = torch.cuda.get_device_properties(0)
+            info.update(gpu=torch.cuda.get_device_name(0),
+                        gpu_total_memory_gb=round(p.total_memory / 1e9, 3),
+                        gpu_capability=f"{p.major}.{p.minor}",
+                        gpu_multi_processor_count=p.multi_processor_count)
+    except Exception as e:                                      # pragma: no cover
+        info["torch_import_error"] = str(e)
+    try:
+        info["nvidia_smi_driver"] = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+            stderr=subprocess.DEVNULL).decode().strip()
+    except Exception:
+        info["nvidia_smi_driver"] = "unavailable"
+    return info
+
+
+def package_versions():
+    out = {}
+    for m in ("numpy", "pandas", "scipy", "skimage", "monai", "nibabel", "torch",
+              "matplotlib", "thop", "ptflops", "SimpleITK"):
+        try:
+            out[m] = getattr(__import__(m), "__version__", "unknown")
+        except Exception:
+            out[m] = "not installed"
+    return out
+
+
+def start(stage, *, command=None, config=None, dataset=None, split=None,
+          init_checkpoint=None, seed=None, precision=None, notes=None, outputs=None,
+          extra=None):
+    ensure(LOGS)
+    rec = dict(
+        record_id=uuid.uuid4().hex[:12],
+        experiment_series="IR3C_experiments_V2",
+        stage=stage,
+        command=command if command is not None else " ".join(sys.argv),
+        cwd=os.getcwd(),
+        start_time=time.strftime("%Y-%m-%d %H:%M:%S"),
+        start_epoch_s=time.time(),
+        system=system_info(),
+        packages=package_versions(),
+        config_file=config,
+        dataset=dataset,
+        split=split,
+        init_checkpoint=init_checkpoint,
+        seed=seed,
+        precision=precision,
+        notes=notes,
+        outputs=list(outputs or []),
+        status="running",
+    )
+    if extra:
+        rec.update(extra)
+    _append(rec)
+    return rec
+
+
+def finish(rec, *, status="success", selected_checkpoint=None, outputs=None,
+           result=None, error=None, extra=None):
+    rec = dict(rec)
+    rec["end_time"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    rec["duration_s"] = round(time.time() - rec["start_epoch_s"], 2)
+    rec["duration_h"] = round(rec["duration_s"] / 3600.0, 4)
+    rec["status"] = status
+    if selected_checkpoint is not None:
+        rec["selected_checkpoint"] = selected_checkpoint
+    if outputs:
+        rec["outputs"] = sorted(set(list(rec.get("outputs") or []) + list(outputs)))
+    if result is not None:
+        rec["result"] = result
+    if error is not None:
+        rec["error"] = str(error)[:4000]
+    if extra:
+        rec.update(extra)
+    _append(rec)
+    render()
+    return rec
+
+
+def _append(rec):
+    ensure(LOGS)
+    with open(JSONL, "a") as f:
+        f.write(json.dumps(rec, default=str) + "\n")
+
+
+def records():
+    if not os.path.exists(JSONL):
+        return []
+    out = {}
+    order = []
+    for line in open(JSONL):
+        line = line.strip()
+        if not line:
+            continue
+        r = json.loads(line)
+        if r["record_id"] not in out:
+            order.append(r["record_id"])
+        out[r["record_id"]] = r                      # last write wins
+    return [out[k] for k in order]
+
+
+def render():
+    rs = records()
+    L = ["# IR3C_experiments_V2 — master experiment log",
+         "",
+         "Generated by `ir3c_v2/masterlog.py`. One entry per stage invocation; the last "
+         "write for a `record_id` wins. Machine-readable twin: `master_log.jsonl`.",
+         ""]
+    L += ["| # | stage | start | duration | status | selected checkpoint |",
+          "|---|---|---|---|---|---|"]
+    for i, r in enumerate(rs, 1):
+        L.append(f"| {i} | `{r['stage']}` | {r['start_time']} | "
+                 f"{r.get('duration_h', '—') if r.get('duration_h') is not None else '—'} h | "
+                 f"**{r['status']}** | `{r.get('selected_checkpoint') or '—'}` |")
+    L.append("")
+    for i, r in enumerate(rs, 1):
+        L += [f"## {i}. {r['stage']} — {r['status']}", "",
+              f"* **record_id** `{r['record_id']}`",
+              f"* **command** `{r['command']}`",
+              f"* **cwd** `{r['cwd']}`",
+              f"* **start / end** {r['start_time']} → {r.get('end_time', '(running)')}"
+              f"  ({r.get('duration_h', '—')} h)",
+              f"* **GPU** {r['system'].get('gpu', 'n/a')} "
+              f"({r['system'].get('gpu_total_memory_gb', '?')} GB), driver "
+              f"{r['system'].get('nvidia_smi_driver')}, CUDA {r['system'].get('torch_cuda')}",
+              f"* **system** {r['system'].get('platform')} · python "
+              f"{r['system'].get('python')} · torch {r['system'].get('torch')}",
+              f"* **packages** " + ", ".join(f"{k} {v}" for k, v in
+                                             sorted((r.get('packages') or {}).items())
+                                             if v != "not installed"),
+              f"* **config** `{r.get('config_file') or '—'}`",
+              f"* **dataset / split** {r.get('dataset') or '—'} / `{r.get('split') or '—'}`",
+              f"* **initialisation checkpoint** `{r.get('init_checkpoint') or '—'}`",
+              f"* **seed** {r.get('seed')} · **precision** {r.get('precision')}",
+              f"* **selected checkpoint** `{r.get('selected_checkpoint') or '—'}`",
+              ""]
+        if r.get("outputs"):
+            L += ["* **outputs**"] + [f"    * `{o}`" for o in r["outputs"]] + [""]
+        if r.get("notes"):
+            L += [f"* **notes** {r['notes']}", ""]
+        if r.get("result"):
+            L += ["* **result**", "", "```json",
+                  json.dumps(r["result"], indent=2, default=str)[:6000], "```", ""]
+        if r.get("error"):
+            L += ["* **error**", "", "```", str(r["error"])[:3000], "```", ""]
+    ensure(LOGS)
+    open(MD, "w").write("\n".join(L) + "\n")
+    return MD
+
+
+if __name__ == "__main__":
+    print(render())

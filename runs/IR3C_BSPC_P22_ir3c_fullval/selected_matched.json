@@ -1,0 +1,13 @@
+{
+ "selected_step": 12510,
+ "selected_epoch": 10,
+ "selected_path": "checkpoints/ir2_epoch010.pt",
+ "selected_macro_psnr": 25.916881564449174,
+ "selected_macro_ssim": 0.9481011892715903,
+ "n_candidates": 11,
+ "n_eligible": 11,
+ "criterion": "max macro brain-masked PSNR on missing slices, guardrail macro_ssim >= linear_macro_ssim - 0.01",
+ "n_val_volumes": 122,
+ "old_selected_step": 12510,
+ "changed": false
+}

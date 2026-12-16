@@ -1,0 +1,13 @@
+{
+ "method": "I3Net_x8",
+ "selected_step": 3753,
+ "selected_path": "checkpoints/i3net_x8/i3net_x8_step003753.pt",
+ "selected_macro_psnr": 22.35020981058679,
+ "selected_macro_ssim": 0.9224066794980267,
+ "guardrail_fallback": false,
+ "n_candidates": 7,
+ "n_eligible": 7,
+ "n_val_volumes": 122,
+ "old_selected_step": 3753,
+ "changed": false
+}
