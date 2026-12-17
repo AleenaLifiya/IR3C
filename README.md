@@ -107,3 +107,7 @@ paper bit for bit; the image figures (`make_qualitative.py` and the qualitative 
 ## Citation
 
 The citation will be added on publication.
+
+## Licence
+
+Code: MIT (see `LICENSE`). The `X-Diffusion/scripts/ldm/` subset keeps its own MIT licence (`X-Diffusion/LICENSE`). The result tables in `runs/` are derived from BraTS 2023, OAIZIB-CM and IXI; their use is also subject to the terms of those datasets.
