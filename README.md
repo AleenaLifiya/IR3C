@@ -70,6 +70,18 @@ the commits recorded in each adapter:
 | `X-Diffusion/scripts/ldm/` | Subset of the X-Diffusion `ldm` package used for BraTS preprocessing and metrics (MIT, see `X-Diffusion/LICENSE`) |
 | `IR3C_BSPC/scripts/` | Builds every table and plot of the paper from `runs/` |
 | `runs/` | Per-volume and per-slice result tables (CSV/JSON) of every run used in the paper |
+| `data_splits/` | Subject lists of every data partition and the frozen test masks (see below) |
+
+### Data partitions and test masks (`data_splits/`)
+
+| File | Contents |
+|---|---|
+| `brats_gli_splits.json` | BraTS-GLI scan IDs: `train` (1251), `val` (6, early stopping during training), `val_checkpoint_selection` (122, checkpoint selection), `test` (88) |
+| `oaizib_splits.json`, `ixi_tiny_splits.json` | OAIZIB (374/30/103) and IXI-tiny (436/30/100) subject lists, with the seeded rule that produced them |
+| `*_test_masks.npz` | Kept-slice indices of every frozen test mask, key `R{2,4,8,16}_U{0..6}` |
+
+Slice-rejection masks are generated deterministically from the subject ID, reduction factor,
+pattern and fraction by `IR3C_SliceReject/sr_common.py` (`reject_mask`).
 
 ### Follow-up analyses (`IR3C_MedIA_experiments/`)
 
