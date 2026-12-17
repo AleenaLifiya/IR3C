@@ -73,10 +73,22 @@ plt.rcParams.update({
 })
 
 
-def save(fig, name):
+def save(fig, name, width=None):
+    """Save at a fixed page width (default: the journal's double-column width), so every
+    figure is included at the same scale and its lettering prints at the same size. The
+    content is cropped tightly in height and centred horizontally in the fixed width."""
+    from matplotlib.transforms import Bbox
     os.makedirs(C.FIGS, exist_ok=True)
+    width = DOUBLE if width is None else width
+    fig.canvas.draw()
+    tb = fig.get_tightbbox(fig.canvas.get_renderer()).padded(0.015)
+    if tb.width > width + 1e-3:
+        print(f"  WARNING {name}: content {tb.width:.2f} in wider than {width:.2f} in")
+        width = tb.width
+    cx = 0.5 * (tb.x0 + tb.x1)
+    bb = Bbox([[cx - width / 2, tb.y0], [cx + width / 2, tb.y1]])
     for ext in ("pdf", "png"):
-        fig.savefig(os.path.join(C.FIGS, f"{name}.{ext}"))
+        fig.savefig(os.path.join(C.FIGS, f"{name}.{ext}"), bbox_inches=bb)
     plt.close(fig)
     print(f"  figs/{name}.pdf")
 
@@ -144,9 +156,9 @@ def fig_sampling():
     names = {"U0": "U0  uniform", "U1": "U1  mild jitter", "U2": "U2  strong jitter",
              "U3": "U3  random", "U4": "U4  clustered", "U5": "U5  centre-dense",
              "U6": "U6  mixed run lengths"}
-    fig = plt.figure(figsize=(DOUBLE, 2.15))
+    fig = plt.figure(figsize=(DOUBLE, 2.75))
     gs = fig.add_gridspec(1, 2, width_ratios=[1.22, 1], wspace=0.56, left=0.145,
-                          right=0.985, top=0.93, bottom=0.19)
+                          right=0.985, top=0.93, bottom=0.16)
     ax = fig.add_subplot(gs[0, 0])
     for i, f in enumerate(C.FAMILIES):
         ret = as_ret(z[f"R4_{f}"])

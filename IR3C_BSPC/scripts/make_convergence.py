@@ -293,7 +293,7 @@ def fig_c1_curve():
     c1 = _per_subject(C1_LOGS, "val_detail_C1_uniform_only_epoch{e:03d}.csv", ep)
     a0 = _per_subject(A0_LOGS, "validation_detail_linear_epoch{e:03d}.csv", ep)
     steps = np.array(ep) * 1251 / 1000.0
-    fig, axs = plt.subplots(1, 2, figsize=(SINGLE * 2, 1.9))
+    fig, axs = plt.subplots(1, 2, figsize=(DOUBLE, 1.9))
     summary = {}
     for j, (metric, ylab) in enumerate([("dpsnr", "val. PSNR gain over linear (dB)"),
                                         ("dssim", "val. SSIM gain over linear")]):
